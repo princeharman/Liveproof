@@ -1,3 +1,5 @@
+import { getAppRoute } from '../core/routes'
+
 interface AppNavigationProps {
   pathname: string
 }
@@ -9,7 +11,9 @@ const LINKS = [
 ]
 
 export function AppNavigation({ pathname }: AppNavigationProps) {
-  const activePath = pathname === '/test-detectors' ? '/' : pathname
+  const route = getAppRoute(pathname, import.meta.env.DEV)
+  const activePath =
+    route === 'log' ? '/log' : route === 'dashboard' ? '/dashboard' : '/'
 
   return (
     <nav

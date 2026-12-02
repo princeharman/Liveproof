@@ -594,12 +594,14 @@ export function ChallengePanel() {
                 How it works
               </button>
             )}
-            <a
-              href="/test-detectors"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#dce7eb] px-4 py-2.5 text-sm font-semibold text-teal-800 transition hover:bg-[#f3f7f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
-            >
-              Test detectors
-            </a>
+            {import.meta.env.DEV && (
+              <a
+                href="/test-detectors"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#dce7eb] px-4 py-2.5 text-sm font-semibold text-teal-800 transition hover:bg-[#f3f7f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+              >
+                Test detectors
+              </a>
+            )}
           </div>
         </div>
       </section>

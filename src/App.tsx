@@ -1,7 +1,16 @@
 import { lazy, Suspense } from 'react'
 import { ChallengePanel } from './components/ChallengePanel'
-import { DetectorTestPage } from './components/DetectorTestPage'
+import { NotFoundPage } from './components/NotFoundPage'
 import { AppNavigation } from './components/AppNavigation'
+import { getAppRoute, normalizePathname } from './core/routes'
+
+const DetectorTestPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('./components/DetectorTestPage').then(
+        ({ DetectorTestPage: Page }) => ({ default: Page }),
+      ),
+    )
+  : null
 
 const AttemptLog = lazy(() =>
   import('./components/AttemptLog').then(({ AttemptLog: Page }) => ({
@@ -15,7 +24,8 @@ const DashboardPage = lazy(() =>
 )
 
 function App() {
-  const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
+  const pathname = normalizePathname(window.location.pathname)
+  const route = getAppRoute(pathname, import.meta.env.DEV)
 
   return (
     <>
@@ -27,14 +37,16 @@ function App() {
           </main>
         }
       >
-        {pathname === '/test-detectors' ? (
+        {route === 'detectors' && DetectorTestPage ? (
           <DetectorTestPage />
-        ) : pathname === '/log' ? (
+        ) : route === 'log' ? (
           <AttemptLog />
-        ) : pathname === '/dashboard' ? (
+        ) : route === 'dashboard' ? (
           <DashboardPage />
-        ) : (
+        ) : route === 'verify' ? (
           <ChallengePanel />
+        ) : (
+          <NotFoundPage />
         )}
       </Suspense>
     </>

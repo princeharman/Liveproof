@@ -30,3 +30,15 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## Static hosting routes
+
+The app includes `vercel.json` rewrites for Vercel and `public/_redirects` for Netlify so direct requests to `/log` and `/dashboard` serve the SPA entry point.
+
+For GitHub Pages, copy the built entry point to its 404 fallback after building:
+
+```powershell
+Copy-Item dist\index.html dist\404.html -Force
+```
+
+For a project site hosted below a repository path, configure Vite's `base` to that path as well. GitHub Pages then serves the SPA shell for direct navigation, and LiveProof renders its own not-found page for unsupported application paths.
