@@ -16,7 +16,7 @@ import {
   BLINK_BLENDSHAPE_OPEN_THRESHOLD,
   BLINK_MAX_DURATION_MS,
   BLINK_MIN_DURATION_MS,
-} from '../liveness/blinkDetector'
+} from './detectors/blinkDetector'
 import type { Signals } from '../types'
 
 export type AntiSpoofFlagCode =

@@ -1,7 +1,7 @@
 import {
   createBlinkDetectorState,
   updateBlinkDetector,
-} from '../../liveness/blinkDetector'
+} from './blinkDetector'
 import type { Detector } from './types'
 
 export function createBlinkDetector(): Detector {
