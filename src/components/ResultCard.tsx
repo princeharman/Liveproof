@@ -5,6 +5,7 @@ import {
   type SessionChallenge,
 } from '../core/challengeEngine'
 import type { SessionScore, ScoringMetric } from '../core/scoring'
+import threatModelUrl from '../../docs/THREAT_MODEL.md?url&no-inline'
 
 interface ResultCardProps {
   challenges: readonly SessionChallenge[]
@@ -323,9 +324,21 @@ export function ResultCard({
         )}
 
         <div className="flex flex-col-reverse gap-3 border-t border-[#e7eff1] pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-5 text-slate-500">
-            Your verification result was calculated locally in this browser.
-          </p>
+          <div className="text-xs leading-5 text-slate-500">
+            <p>Your verification result was calculated locally in this browser.</p>
+            <p>
+              Limitations:{' '}
+              <a
+                href={threatModelUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-teal-800 underline underline-offset-2"
+              >
+                review the threat model
+              </a>
+              .
+            </p>
+          </div>
           <button
             type="button"
             onClick={onRetry}
