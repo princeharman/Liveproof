@@ -1,4 +1,7 @@
-import { SPEECH_MATCH_THRESHOLD_PERCENT } from '../config'
+import {
+  SPEECH_MATCH_THRESHOLD_PERCENT,
+  SPEECH_RECOGNITION_LANGUAGE,
+} from '../config'
 
 export type SpeechRecognitionStatus =
   | 'idle'
@@ -190,7 +193,7 @@ export function createSpeechMatcher() {
       return
     }
 
-    nextRecognition.lang = 'en-IN'
+    nextRecognition.lang = SPEECH_RECOGNITION_LANGUAGE
     nextRecognition.continuous = true
     nextRecognition.interimResults = true
     recognition = nextRecognition

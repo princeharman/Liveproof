@@ -78,6 +78,7 @@ export function scoreSession(
   const completionScore =
     challenges.length === 0 ? 0 : (passedCount / challenges.length) * 100
 
+  // Very slow responders receive a lower latency score.
   const latencies = results.map((entry) => getLatencyQuality(entry.latencyMs))
   const responseLatencyScore =
     latencies.length === 0
