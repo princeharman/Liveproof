@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getChallengeInstruction } from '../core/challengeEngine'
 import { db, type Attempt } from '../store/db'
+import { ShinyButton } from './ui/shiny-button'
 
 type AttemptFilter = 'ALL' | 'PASS' | 'FAIL'
 
@@ -174,35 +175,33 @@ export function AttemptLog() {
           </select>
         </label>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
+          <ShinyButton
+            size="sm"
             onClick={exportCsv}
             disabled={visibleAttempts.length === 0}
-            className="min-h-10 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Export CSV
-          </button>
-          <button
-            type="button"
+          </ShinyButton>
+          <ShinyButton
+            size="sm"
+            variant="danger"
             onClick={() => void clearAllAttempts()}
             disabled={attempts.length === 0 || isClearing}
-            className="min-h-10 rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isClearing ? 'Clearing...' : 'Clear all'}
-          </button>
+          </ShinyButton>
         </div>
       </section>
 
       {errorMessage && (
         <div className="flex flex-wrap items-center justify-between gap-3" role="alert">
           <p className="text-sm text-red-700">{errorMessage}</p>
-          <button
-            type="button"
+          <ShinyButton
+            size="sm"
             onClick={retryLoading}
-            className="text-sm font-semibold text-blue-700 underline"
           >
             Retry
-          </button>
+          </ShinyButton>
         </div>
       )}
 

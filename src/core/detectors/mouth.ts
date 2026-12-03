@@ -1,7 +1,7 @@
 import {
   MOUTH_ACTIVITY_VARIANCE_THRESHOLD,
   MOUTH_ACTIVITY_WINDOW_SIZE,
-} from '../config'
+} from '../config.ts'
 import type { Signals } from '../../types'
 
 export interface MouthActivity {
@@ -12,12 +12,10 @@ export interface MouthActivity {
 
 export function createMouthDetector() {
   const jawSamples: number[] = []
-  let active = false
 
   return {
     reset() {
       jawSamples.length = 0
-      active = false
     },
 
     update(signals: Signals): MouthActivity {
@@ -32,13 +30,13 @@ export function createMouthDetector() {
         jawSamples.reduce((sum, sample) => sum + (sample - mean) ** 2, 0) /
         jawSamples.length
 
-      if (variance > MOUTH_ACTIVITY_VARIANCE_THRESHOLD) {
-        active = true
-      }
+      const active = variance > MOUTH_ACTIVITY_VARIANCE_THRESHOLD
 
       return {
         active,
-        progress: Math.min(variance / MOUTH_ACTIVITY_VARIANCE_THRESHOLD, 1),
+        progress: active
+          ? Math.min(variance / MOUTH_ACTIVITY_VARIANCE_THRESHOLD, 1)
+          : 0,
         variance,
       }
     },

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { ShinyButton } from './ui/shiny-button'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -34,13 +35,11 @@ export class ErrorBoundary extends Component<
             Something unexpected interrupted the app. Your camera frames stay
             on this device. Reload the page to try again.
           </p>
-          <button
-            type="button"
+          <ShinyButton
             onClick={() => window.location.reload()}
-            className="min-h-11 rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white hover:bg-blue-800"
           >
             Reload LiveProof
-          </button>
+          </ShinyButton>
         </main>
       )
     }

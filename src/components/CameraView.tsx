@@ -9,6 +9,7 @@ import {
 import { detect, initVision } from '../core/vision'
 import { createSignalProcessor } from '../core/signals'
 import type { CameraStatus, Signals, VisionStatus } from '../types'
+import { ShinyButton } from './ui/shiny-button'
 
 interface CameraViewProps {
   autoStart?: boolean
@@ -545,33 +546,32 @@ export function CameraView({
           </p>
         )}
         {visionStatus === 'error' && (
-          <button
-            type="button"
+          <ShinyButton
+            size="sm"
+            variant="danger"
             onClick={() => void initializeVision()}
-            className="min-h-11 rounded-xl border border-red-300 px-5 py-2.5 font-semibold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
           >
             Retry face tracking
-          </button>
+          </ShinyButton>
         )}
         {!autoStart && (
-          <button
-            type="button"
+          <ShinyButton
+            size="sm"
             onClick={() => void startCamera()}
             disabled={status === 'requesting'}
-            className="min-h-11 rounded-xl bg-[#0d3545] px-5 py-2.5 font-semibold text-white transition-colors hover:bg-[#102f43] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-wait disabled:opacity-60"
           >
             {cameraButtonLabel}
-          </button>
+          </ShinyButton>
         )}
-        <button
-          type="button"
+        <ShinyButton
+          size="sm"
+          variant="secondary"
           aria-expanded={showDebug}
           aria-controls="signal-debug-panel"
           onClick={() => setShowDebug((isVisible) => !isVisible)}
-          className="min-h-11 rounded-xl border border-[#dce7eb] px-5 py-2.5 font-semibold text-[#294455] transition-colors hover:bg-[#f4f8f9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
         >
           {showDebug ? 'Hide debug values (D)' : 'Show debug values (D)'}
-        </button>
+        </ShinyButton>
       </div>
 
       {showDebug && (

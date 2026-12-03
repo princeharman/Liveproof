@@ -14,6 +14,7 @@ import type { Detector } from './detectors/types'
 import type { SpeechRecognitionState } from './detectors/speech'
 import { secureDigits, secureShuffle } from './random'
 import type { Signals } from '../types'
+export { getChallengeTimeoutMs } from './challengeTimeout'
 
 export type SessionChallenge =
   | { type: 'BLINK_2' }
@@ -91,6 +92,7 @@ export function isPrecheckSatisfied(signals: Signals): boolean {
 export function createChallengeDetector(
   challenge: SessionChallenge,
   onSpeechStateChange?: (state: SpeechRecognitionState) => void,
+  speechProvider?: 'on-device' | 'browser',
 ): Detector {
   switch (challenge.type) {
     case 'BLINK_2': {
@@ -109,7 +111,10 @@ export function createChallengeDetector(
       return detector
     }
     case 'READ_DIGITS': {
-      const detector = createReadDigitsDetector(onSpeechStateChange)
+      const detector = createReadDigitsDetector(
+        onSpeechStateChange,
+        speechProvider,
+      )
       detector.reset({
         type: 'readDigits',
         targetDigits: challenge.targetDigits,
@@ -133,7 +138,7 @@ export function getChallengeInstruction(challenge: SessionChallenge): string {
     case 'TURN_RIGHT':
       return 'Turn your head to the right'
     case 'READ_DIGITS':
-      return `Read these digits aloud: ${challenge.targetDigits}`
+      return `Read each digit aloud, one by one: ${challenge.targetDigits}`
     case 'SMILE':
       return 'Smile and hold it'
   }

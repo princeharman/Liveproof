@@ -4,7 +4,13 @@ import {
   getChallengeInstruction,
   type SessionChallenge,
 } from '../core/challengeEngine'
-import type { SessionScore, ScoringMetric } from '../core/scoring'
+import {
+  isChallengeResultVerified,
+  type SessionScore,
+  type ScoringMetric,
+} from '../core/scoring'
+import type { SpeechProvider } from '../core/detectors/speech'
+import { ShinyButton } from './ui/shiny-button'
 import threatModelUrl from '../../docs/THREAT_MODEL.md?url&no-inline'
 
 interface ResultCardProps {
@@ -12,9 +18,14 @@ interface ResultCardProps {
   results: readonly {
     index: number
     latencyMs: number
-    result: { passed?: boolean }
+    result: {
+      passed?: boolean
+      recognizedDigits?: string
+      evidence?: Record<string, number>
+    }
   }[]
   scoringResult: SessionScore
+  speechProvider: SpeechProvider
   onRetry: () => void
 }
 
@@ -45,6 +56,7 @@ export function ResultCard({
   challenges,
   results,
   scoringResult,
+  speechProvider,
   onRetry,
 }: ResultCardProps) {
   const isPass = scoringResult.verdict === 'PASS'
@@ -251,7 +263,10 @@ export function ResultCard({
           <ul className="mt-4 grid gap-3 sm:grid-cols-2">
             {challenges.map((challenge, index) => {
               const result = results.find((entry) => entry.index === index)
-              const passed = result?.result.passed === true
+              const passed = isChallengeResultVerified(
+                challenge,
+                result?.result,
+              )
 
               return (
                 <li
@@ -288,7 +303,7 @@ export function ResultCard({
                     </span>
                     <span className="mt-1 block text-xs text-slate-500">
                       {passed
-                        ? `Passed in ${(result.latencyMs / 1000).toFixed(1)}s`
+                        ? `Passed in ${((result?.latencyMs ?? 0) / 1000).toFixed(1)}s`
                         : result
                           ? 'Not completed'
                           : 'Not reached'}
@@ -299,6 +314,15 @@ export function ResultCard({
             })}
           </ul>
         </section>
+
+        {challenges.some((challenge) => challenge.type === 'READ_DIGITS') && (
+          <p className="text-sm font-semibold text-[#294455]">
+            Speech:{' '}
+            {speechProvider === 'on-device'
+              ? 'on-device (Whisper)'
+              : 'browser service (not on-device)'}
+          </p>
+        )}
 
         {scoringResult.flags.length > 0 && (
           <section aria-label="Anti-spoof flags">
@@ -339,10 +363,8 @@ export function ResultCard({
               .
             </p>
           </div>
-          <button
-            type="button"
+          <ShinyButton
             onClick={onRetry}
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-500 px-6 py-3 font-bold text-[#062430] shadow-md shadow-teal-900/10 transition-colors hover:bg-teal-400 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600"
           >
             Retry verification
             <svg
@@ -359,7 +381,7 @@ export function ResultCard({
                 strokeLinejoin="round"
               />
             </svg>
-          </button>
+          </ShinyButton>
         </div>
       </div>
     </section>

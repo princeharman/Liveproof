@@ -7,8 +7,8 @@ import {
   SCORING_NATURAL_MOTION_WEIGHT,
   SCORING_RESPONSE_LATENCY_WEIGHT,
   SCORING_UNNATURAL_BLINK_PENALTY,
-  SESSION_CHALLENGE_TIMEOUT_MS,
-} from './config'
+} from './config.ts'
+import { getChallengeTimeoutMs } from './challengeTimeout.ts'
 import type { AntiSpoofFlag, AntiSpoofReport } from './antiSpoof'
 import type { SessionChallenge } from './challengeEngine'
 
@@ -31,7 +31,11 @@ export interface ScoringChallengeResult {
   index: number
   challenge: SessionChallenge
   latencyMs: number
-  result: { passed?: boolean }
+  result: {
+    passed?: boolean
+    recognizedDigits?: string
+    evidence?: Record<string, number>
+  }
 }
 
 export interface SessionScore {
@@ -46,20 +50,50 @@ function clampScore(value: number): number {
   return Math.max(0, Math.min(100, value))
 }
 
+export function isChallengeResultVerified(
+  challenge: SessionChallenge,
+  result:
+    | {
+        passed?: boolean
+        recognizedDigits?: string
+        evidence?: Record<string, number>
+      }
+    | undefined,
+): boolean {
+  if (result?.passed !== true) {
+    return false
+  }
+
+  if (challenge.type !== 'READ_DIGITS') {
+    return true
+  }
+
+  return (
+    result.recognizedDigits === challenge.targetDigits &&
+    result.evidence?.speechMatchPercent === 100 &&
+    result.evidence.audioEvidence === 1 &&
+    result.evidence.mouthActivity === 1 &&
+    result.evidence.audioVisualSync === 1
+  )
+}
+
 function roundToOneDecimal(value: number): number {
   return Math.round(value * 10) / 10
 }
 
-function getLatencyQuality(latencyMs: number): number {
+function getLatencyQuality(
+  latencyMs: number,
+  challenge: SessionChallenge,
+): number {
   const latency = Math.max(0, latencyMs)
   if (latency < ANTI_SPOOF_TOO_FAST_MS) {
     return clampScore((latency / ANTI_SPOOF_TOO_FAST_MS) * 100)
   }
 
-  const usableLatencyRange =
-    SESSION_CHALLENGE_TIMEOUT_MS - ANTI_SPOOF_TOO_FAST_MS
+  const timeoutMs = getChallengeTimeoutMs(challenge)
+  const usableLatencyRange = timeoutMs - ANTI_SPOOF_TOO_FAST_MS
   return clampScore(
-    ((SESSION_CHALLENGE_TIMEOUT_MS - latency) / usableLatencyRange) * 100,
+    ((timeoutMs - latency) / usableLatencyRange) * 100,
   )
 }
 
@@ -71,7 +105,7 @@ export function scoreSession(
 ): SessionScore {
   const passedCount = challenges.reduce((count, _challenge, index) => {
     const result = results.find((entry) => entry.index === index)
-    return count + (result?.result.passed === true ? 1 : 0)
+    return count + (isChallengeResultVerified(_challenge, result?.result) ? 1 : 0)
   }, 0)
   const allChallengesPassed =
     challenges.length > 0 && passedCount === challenges.length
@@ -79,7 +113,9 @@ export function scoreSession(
     challenges.length === 0 ? 0 : (passedCount / challenges.length) * 100
 
   // Very slow responders receive a lower latency score.
-  const latencies = results.map((entry) => getLatencyQuality(entry.latencyMs))
+  const latencies = results.map((entry) =>
+    getLatencyQuality(entry.latencyMs, entry.challenge),
+  )
   const responseLatencyScore =
     latencies.length === 0
       ? 0
@@ -160,7 +196,8 @@ export function scoreSession(
   const verdict =
     allChallengesPassed &&
     confidence >= SCORING_CONFIDENCE_THRESHOLD &&
-    criticalFlags.length === 0
+    criticalFlags.length === 0 &&
+    !sessionError
       ? 'PASS'
       : 'FAIL'
 

@@ -96,6 +96,11 @@ export function DetectorTestPage() {
     )
   }
 
+  function retrySpeechRecognition() {
+    setResult(INITIAL_RESULT)
+    detectorRef.current.retrySpeechRecognition?.()
+  }
+
   const handleSignals = useCallback((signals: Signals) => {
     setResult(detectorRef.current.update(signals))
   }, [])
@@ -112,14 +117,14 @@ export function DetectorTestPage() {
       <header className="w-full text-center">
         <a
           href="/"
-          className="text-sm font-semibold uppercase tracking-[0.2em] text-blue-700"
+          className="text-sm font-semibold uppercase tracking-[0.2em] text-teal-100 drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]"
         >
           LiveProof
         </a>
-        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+        <h1 className="mt-3 text-3xl font-bold tracking-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] sm:text-4xl">
           Detector test
         </h1>
-        <p className="mt-2 text-slate-600">
+        <p className="mt-2 text-slate-100 drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]">
           Choose a challenge, start the camera, and follow its progress.
         </p>
       </header>
@@ -172,8 +177,9 @@ export function DetectorTestPage() {
               </span>
             </p>
             <p className="mt-2 text-xs text-blue-800">
-              Speech processing is provided by your browser and may vary by
-              browser.
+              Your voice is processed on this device. Say each digit
+              separately, for example, “one two three four,” with a short
+              pause between digits.
             </p>
           </div>
         )}
@@ -205,7 +211,13 @@ export function DetectorTestPage() {
         <div className="mt-5">
           <div className="mb-2 flex items-center justify-between text-sm">
             <span className="font-semibold">
-              {result.done && result.passed ? 'Passed' : 'In progress'}
+              {result.done && result.passed
+                ? 'Passed'
+                : detectorName === 'readDigits' &&
+                    (speechState?.status === 'unavailable' ||
+                      speechState?.status === 'denied')
+                  ? 'Blocked — microphone or speech access needed'
+                  : 'In progress'}
             </span>
             <span className="font-mono">
               {Math.round(result.progress * 100)}%
@@ -238,9 +250,20 @@ export function DetectorTestPage() {
         )}
         {result.flags?.includes('SPEECH_UNAVAILABLE') && (
           <p className="mt-3 text-xs font-semibold text-amber-800" role="status">
-            Flagged SPEECH_UNAVAILABLE; evidence weight is reduced.
+            Speech verification is blocked. Lip movement alone cannot pass.
           </p>
         )}
+        {detectorName === 'readDigits' &&
+          (speechState?.status === 'unavailable' ||
+            speechState?.status === 'denied') && (
+            <button
+              type="button"
+              onClick={retrySpeechRecognition}
+              className="mt-3 min-h-11 rounded-lg bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-200"
+            >
+              Try listening again
+            </button>
+          )}
       </section>
 
       <CameraView onSignals={handleSignals} />

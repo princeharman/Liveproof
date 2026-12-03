@@ -1,7 +1,14 @@
 import {
-  SPEECH_MATCH_THRESHOLD_PERCENT,
-  SPEECH_RECOGNITION_LANGUAGE,
-} from '../config'
+  matchSpokenDigits,
+  normalizeSpokenDigits,
+} from './speechDigits.ts'
+import { SPEECH_RECOGNITION_LANGUAGE } from '../config.ts'
+
+export {
+  mergeSpokenDigitSegments,
+  matchSpokenDigits,
+  normalizeSpokenDigits,
+} from './speechDigits.ts'
 
 export type SpeechRecognitionStatus =
   | 'idle'
@@ -9,6 +16,8 @@ export type SpeechRecognitionStatus =
   | 'matched'
   | 'unavailable'
   | 'denied'
+
+export type SpeechProvider = 'on-device' | 'browser'
 
 export interface SpeechRecognitionState {
   status: SpeechRecognitionStatus
@@ -60,39 +69,11 @@ interface SpeechRecognitionWindow extends Window {
   webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor
 }
 
-const SPOKEN_DIGITS: Record<string, string> = {
-  zero: '0',
-  oh: '0',
-  o: '0',
-  one: '1',
-  won: '1',
-  two: '2',
-  to: '2',
-  too: '2',
-  three: '3',
-  four: '4',
-  for: '4',
-  fore: '4',
-  five: '5',
-  six: '6',
-  seven: '7',
-  eight: '8',
-  ate: '8',
-  nine: '9',
-}
-
 const INITIAL_SPEECH_STATE: SpeechRecognitionState = {
   status: 'idle',
   transcript: '',
   normalizedTranscript: '',
   matchPercentage: 0,
-}
-
-export function normalizeSpokenDigits(transcript: string): string {
-  const tokens = transcript.toLowerCase().match(/[a-z]+|\d+/g) ?? []
-  return tokens
-    .map((token) => SPOKEN_DIGITS[token] ?? (/^\d+$/.test(token) ? token : ''))
-    .join('')
 }
 
 export function calculateMatchPercentage(
@@ -134,12 +115,23 @@ export function calculateMatchPercentage(
 export function createSpeechMatcher() {
   let recognition: BrowserSpeechRecognition | null = null
   let isRunning = false
+  let generation = 0
+  let restartTimeoutId: number | null = null
+
+  function clearRestartTimeout() {
+    if (restartTimeoutId !== null) {
+      window.clearTimeout(restartTimeoutId)
+      restartTimeoutId = null
+    }
+  }
 
   function stop() {
     const currentRecognition = recognition
     const shouldAbort = isRunning
     isRunning = false
+    generation += 1
     recognition = null
+    clearRestartTimeout()
     if (!currentRecognition) {
       return
     }
@@ -176,116 +168,181 @@ export function createSpeechMatcher() {
         ...INITIAL_SPEECH_STATE,
         status: 'unavailable',
         message:
-          'Speech recognition is not supported in this browser. You can still pass by speaking with visible mouth movement; evidence weight is reduced.',
+          'Browser speech recognition is unavailable. Try on-device speech recognition, check browser support, then retry.',
       })
       return
     }
+    const RecognitionConstructor = Recognition
 
-    let nextRecognition: BrowserSpeechRecognition
-    try {
-      nextRecognition = new Recognition()
-    } catch (error) {
-      onStateChange({
-        ...INITIAL_SPEECH_STATE,
-        status: 'unavailable',
-        message: `Speech recognition could not start: ${error instanceof Error ? error.message : String(error)}. Mouth movement will be used with reduced evidence weight.`,
-      })
-      return
-    }
-
-    nextRecognition.lang = SPEECH_RECOGNITION_LANGUAGE
-    nextRecognition.continuous = true
-    nextRecognition.interimResults = true
-    recognition = nextRecognition
+    const activeGeneration = generation
     isRunning = true
     let latestMatchPercentage = 0
+    let latestTranscript = ''
+    let latestNormalizedTranscript = ''
+    let noSpeechDetected = false
 
-    nextRecognition.onresult = (event) => {
-      const transcript = Array.from(
-        { length: event.results.length },
-        (_, index) => event.results[index][0]?.transcript ?? '',
-      )
-        .join(' ')
-        .trim()
-      const normalizedTranscript = normalizeSpokenDigits(transcript)
-      latestMatchPercentage = calculateMatchPercentage(
-        normalizedTarget,
-        normalizedTranscript,
-      )
-
+    function fail(
+      status: 'denied' | 'unavailable',
+      message: string,
+    ) {
+      if (activeGeneration !== generation || !isRunning) return
+      stop()
       onStateChange({
-        status:
-          latestMatchPercentage >= SPEECH_MATCH_THRESHOLD_PERCENT
-            ? 'matched'
-            : 'listening',
-        transcript,
-        normalizedTranscript,
+        status,
+        transcript: latestTranscript,
+        normalizedTranscript: latestNormalizedTranscript,
         matchPercentage: latestMatchPercentage,
+        message,
       })
     }
 
-    nextRecognition.onerror = (event) => {
-      if (event.error === 'no-speech') {
+    function startRecognition() {
+      if (activeGeneration !== generation || !isRunning) return
+
+      let nextRecognition: BrowserSpeechRecognition
+      try {
+        nextRecognition = new RecognitionConstructor()
+      } catch (error) {
+        fail(
+          'unavailable',
+          `Speech recognition could not start: ${error instanceof Error ? error.message : String(error)}. Check microphone access or try again.`,
+        )
         return
       }
 
-      isRunning = false
-      recognition = null
-      const denied =
-        event.error === 'not-allowed' || event.error === 'service-not-allowed'
-      onStateChange({
-        status: denied ? 'denied' : 'unavailable',
-        transcript: '',
-        normalizedTranscript: '',
-        matchPercentage: latestMatchPercentage,
-        message: denied
-          ? 'Speech recognition permission was denied. You can still pass by speaking with visible mouth movement; evidence weight is reduced.'
-          : event.error === 'aborted'
-            ? 'Speech recognition stopped unexpectedly. You can continue with visible mouth movement and reduced evidence weight.'
-            : `Speech recognition is unavailable (${event.error}). You can continue with visible mouth movement and reduced evidence weight.`,
-      })
-    }
+      nextRecognition.lang = SPEECH_RECOGNITION_LANGUAGE
+      nextRecognition.continuous = true
+      nextRecognition.interimResults = true
+      recognition = nextRecognition
 
-    nextRecognition.onend = () => {
-      if (!isRunning) {
-        return
-      }
+      nextRecognition.onresult = (event) => {
+        if (activeGeneration !== generation || !isRunning) return
+        noSpeechDetected = false
+        latestTranscript = Array.from(
+          { length: event.results.length },
+          (_, index) => event.results[index][0]?.transcript ?? '',
+        )
+          .join(' ')
+          .trim()
+        latestNormalizedTranscript = normalizeSpokenDigits(latestTranscript)
+        const matched = matchSpokenDigits(latestTranscript, normalizedTarget)
+        latestMatchPercentage = matched
+          ? 100
+          : calculateMatchPercentage(normalizedTarget, latestNormalizedTranscript)
 
-      isRunning = false
-      recognition = null
-      if (latestMatchPercentage < SPEECH_MATCH_THRESHOLD_PERCENT) {
         onStateChange({
-          status: 'unavailable',
-          transcript: '',
-          normalizedTranscript: '',
+          status: matched ? 'matched' : 'listening',
+          transcript: latestTranscript,
+          normalizedTranscript: latestNormalizedTranscript,
           matchPercentage: latestMatchPercentage,
-          message:
-            'Speech recognition ended before matching the digits. Continue with visible mouth movement; evidence weight is reduced.',
         })
+
+        if (matched) stop()
+      }
+
+      nextRecognition.onerror = (event) => {
+        if (activeGeneration !== generation || !isRunning) return
+        if (event.error === 'no-speech') {
+          noSpeechDetected = true
+          onStateChange({
+            status: 'listening',
+            transcript: latestTranscript,
+            normalizedTranscript: latestNormalizedTranscript,
+            matchPercentage: latestMatchPercentage,
+            message: 'No speech detected yet. Keep speaking; listening continues.',
+          })
+          return
+        }
+
+        const denied =
+          event.error === 'not-allowed' ||
+          event.error === 'service-not-allowed'
+        const errorMessages: Record<string, string> = {
+          'not-allowed':
+            'Microphone access was denied. Allow microphone access for this site, then choose Try listening again.',
+          'service-not-allowed':
+            'The browser blocked its speech service. Check browser permissions, then choose Try listening again.',
+          aborted:
+            'Speech recognition was stopped before the digits were heard. Choose Try listening again.',
+          network:
+            'The browser speech service could not connect. Check your internet connection, then choose Try listening again.',
+          'audio-capture':
+            'No microphone is available to the browser. Connect or enable a microphone, then retry.',
+          'language-not-supported':
+            'The browser does not support English speech recognition. Try Chrome or Edge.',
+        }
+        fail(
+          denied ? 'denied' : 'unavailable',
+          errorMessages[event.error] ??
+            `Speech recognition failed (${event.error}). Local on-device recognition can be used instead.`,
+        )
+      }
+
+      nextRecognition.onend = () => {
+        if (
+          activeGeneration !== generation ||
+          !isRunning ||
+          recognition !== nextRecognition
+        ) {
+          return
+        }
+
+        recognition = null
+        if (matchSpokenDigits(latestTranscript, normalizedTarget)) {
+          isRunning = false
+          return
+        }
+
+        onStateChange({
+          status: 'listening',
+          transcript: latestTranscript,
+          normalizedTranscript: latestNormalizedTranscript,
+          matchPercentage: latestMatchPercentage,
+          message: noSpeechDetected
+            ? 'No speech detected yet. Reconnecting; keep speaking.'
+            : 'Speech input paused. Reconnecting to listen for the digits…',
+        })
+
+        if (restartTimeoutId === null) {
+          restartTimeoutId = window.setTimeout(() => {
+            restartTimeoutId = null
+            startRecognition()
+          }, 300)
+        }
+      }
+
+      try {
+        nextRecognition.start()
+        noSpeechDetected = false
+        onStateChange({
+          status: 'listening',
+          transcript: latestTranscript,
+          normalizedTranscript: latestNormalizedTranscript,
+          matchPercentage: latestMatchPercentage,
+          message: `Listening… say ${normalizedTarget.split('').join(' ')}`,
+        })
+      } catch (error) {
+        const errorName = error instanceof Error ? error.name : ''
+        const denied =
+          errorName === 'NotAllowedError' || errorName === 'SecurityError'
+        fail(
+          denied ? 'denied' : 'unavailable',
+          denied
+            ? 'Microphone access for speech recognition was denied. Allow microphone access for this site, then choose Try listening again.'
+            : `Speech recognition could not start: ${error instanceof Error ? error.message : String(error)}. Check microphone access or try again.`,
+        )
       }
     }
 
-    try {
-      nextRecognition.start()
-      onStateChange({
-        ...INITIAL_SPEECH_STATE,
-        status: 'listening',
-      })
-    } catch (error) {
-      isRunning = false
-      recognition = null
-      const errorName = error instanceof Error ? error.name : ''
-      const denied =
-        errorName === 'NotAllowedError' || errorName === 'SecurityError'
-      onStateChange({
-        ...INITIAL_SPEECH_STATE,
-        status: denied ? 'denied' : 'unavailable',
-        message: denied
-          ? 'Speech recognition permission was denied. You can still pass by speaking with visible mouth movement; evidence weight is reduced.'
-          : `Speech recognition could not start: ${error instanceof Error ? error.message : String(error)}. Mouth movement will be used with reduced evidence weight.`,
-      })
-    }
+    startRecognition()
   }
 
-  return { start, stop }
+  function isSupported(): boolean {
+    const speechWindow = window as SpeechRecognitionWindow
+    return Boolean(
+      speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition,
+    )
+  }
+
+  return { start, stop, isSupported }
 }

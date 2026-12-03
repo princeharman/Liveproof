@@ -34,10 +34,15 @@ A session defaults to three randomly selected challenges from this set:
 
 - **Blink twice** — detect two deliberate blinks.
 - **Turn left / turn right** — respond to a randomized head-turn direction.
-- **Read digits aloud** — speak the displayed digits; local Whisper checks the
-  transcript alongside microphone activity, mouth movement, and audio/video
-  synchronization.
+- **Read digits aloud** — speak each displayed digit one at a time; local
+  Whisper checks the transcript alongside microphone activity, mouth movement,
+  and audio/video synchronization.
 - **Smile and hold** — detect a smile held for the required interval.
+
+Use **Enable microphone access** on the verification page to request permission
+directly from a button click before starting. The permission check stops its
+temporary audio stream immediately; audio capture is requested again only if a
+read-digits challenge is selected.
 
 ## Scoring weights
 

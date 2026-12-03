@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { ChallengePanel } from './components/ChallengePanel'
 import { NotFoundPage } from './components/NotFoundPage'
 import { AppNavigation } from './components/AppNavigation'
+import { ShaderBackground } from './components/ShaderBackground'
 import { getAppRoute, normalizePathname } from './core/routes'
 
 const DetectorTestPage = import.meta.env.DEV
@@ -28,28 +29,31 @@ function App() {
   const route = getAppRoute(pathname, import.meta.env.DEV)
 
   return (
-    <>
-      <AppNavigation pathname={pathname} />
-      <Suspense
-        fallback={
-          <main className="mx-auto w-full max-w-5xl px-4 py-8 text-sm text-slate-600">
-            Loading page...
-          </main>
-        }
-      >
-        {route === 'detectors' && DetectorTestPage ? (
-          <DetectorTestPage />
-        ) : route === 'log' ? (
-          <AttemptLog />
-        ) : route === 'dashboard' ? (
-          <DashboardPage />
-        ) : route === 'verify' ? (
-          <ChallengePanel />
-        ) : (
-          <NotFoundPage />
-        )}
-      </Suspense>
-    </>
+    <div className="app-shell">
+      <ShaderBackground />
+      <div className="app-content">
+        <AppNavigation pathname={pathname} />
+        <Suspense
+          fallback={
+            <main className="mx-auto w-full max-w-5xl px-4 py-8 text-sm text-slate-600">
+              Loading page...
+            </main>
+          }
+        >
+          {route === 'detectors' && DetectorTestPage ? (
+            <DetectorTestPage />
+          ) : route === 'log' ? (
+            <AttemptLog />
+          ) : route === 'dashboard' ? (
+            <DashboardPage />
+          ) : route === 'verify' ? (
+            <ChallengePanel />
+          ) : (
+            <NotFoundPage />
+          )}
+        </Suspense>
+      </div>
+    </div>
   )
 }
 

@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PRECHECK_HOLD_MS, SESSION_CHALLENGE_TIMEOUT_MS } from '../core/config'
-import { getChallengeInstruction } from '../core/challengeEngine'
+import {
+  PRECHECK_HOLD_MS,
+  SESSION_CHALLENGE_TIMEOUT_MS,
+} from '../core/config'
+import {
+  getChallengeInstruction,
+  getChallengeTimeoutMs,
+} from '../core/challengeEngine'
 import type { Signals } from '../types'
 import { CameraView } from './CameraView'
+import { ConstellationPanelEffect } from './ConstellationPanelEffect'
 import { ResultCard } from './ResultCard'
+import { ShinyButton } from './ui/shiny-button'
 import { useSession } from '../store/useSession'
 
 function formatCountdown(milliseconds: number, precision = 0): string {
@@ -26,16 +34,34 @@ export function ChallengePanel() {
   const attemptSaveStatus = useSession((state) => state.attemptSaveStatus)
   const attemptSaveError = useSession((state) => state.attemptSaveError)
   const speechState = useSession((state) => state.speechState)
+  const speechProvider = useSession((state) => state.speechProvider)
   const startSession = useSession((state) => state.startSession)
+  const retrySpeechRecognition = useSession(
+    (state) => state.retrySpeechRecognition,
+  )
   const updateSignals = useSession((state) => state.updateSignals)
   const failSession = useSession((state) => state.failSession)
   const [now, setNow] = useState(0)
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false)
+  const [microphoneAccess, setMicrophoneAccess] = useState<
+    'idle' | 'requesting' | 'ready' | 'error'
+  >('idle')
+  const [microphoneMessage, setMicrophoneMessage] = useState<string | null>(
+    null,
+  )
+  const microphoneRequestRef = useRef(0)
   const howItWorksButtonRef = useRef<HTMLButtonElement>(null)
   const howItWorksCloseRef = useRef<HTMLButtonElement>(null)
   const howItWorksDialogRef = useRef<HTMLElement>(null)
   const isActive = status === 'PRECHECK' || status === 'RUNNING'
   const activeChallenge = challenges[currentChallengeIndex]
+
+  useEffect(
+    () => () => {
+      microphoneRequestRef.current += 1
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!isActive) {
@@ -123,11 +149,70 @@ export function ChallengePanel() {
     [failSession],
   )
 
+  async function enableMicrophone() {
+    const requestId = ++microphoneRequestRef.current
+    setMicrophoneAccess('requesting')
+    setMicrophoneMessage(null)
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicrophoneAccess('error')
+      setMicrophoneMessage(
+        'Microphone access is unavailable here. Open LiveProof on localhost or HTTPS in a supported browser.',
+      )
+      return
+    }
+
+    let stream: MediaStream | null = null
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      })
+      if (requestId !== microphoneRequestRef.current) {
+        return
+      }
+
+      setMicrophoneAccess('ready')
+      setMicrophoneMessage(
+        'Microphone access is ready. The test stream has been stopped; audio is only requested for spoken-digit verification.',
+      )
+    } catch (error) {
+      if (requestId !== microphoneRequestRef.current) {
+        return
+      }
+
+      const errorName = error instanceof Error ? error.name : ''
+      setMicrophoneAccess('error')
+      setMicrophoneMessage(
+        errorName === 'NotAllowedError' ||
+          errorName === 'PermissionDeniedError' ||
+          errorName === 'SecurityError'
+          ? 'Microphone permission was denied. Allow microphone access for localhost in your browser settings, then try again.'
+          : errorName === 'NotFoundError' ||
+              errorName === 'DevicesNotFoundError'
+            ? 'No microphone was found. Connect or enable a microphone, then try again.'
+            : errorName === 'NotReadableError' ||
+                errorName === 'TrackStartError'
+              ? 'The microphone is busy or could not be read. Close other apps using it, then try again.'
+              : `Microphone access failed: ${error instanceof Error ? error.message : String(error)}.`,
+      )
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop())
+    }
+  }
+
+  const challengeTimeoutMs = activeChallenge
+    ? getChallengeTimeoutMs(activeChallenge)
+    : SESSION_CHALLENGE_TIMEOUT_MS
+  const speechTarget =
+    activeChallenge?.type === 'READ_DIGITS'
+      ? activeChallenge.targetDigits.split('').join(' ')
+      : ''
   const countdownMs =
     status === 'PRECHECK'
       ? PRECHECK_HOLD_MS - precheckElapsedMs
       : status === 'RUNNING' && challengeDeadlineAt !== null
-        ? Math.min(SESSION_CHALLENGE_TIMEOUT_MS, challengeDeadlineAt - now)
+        ? Math.min(challengeTimeoutMs, challengeDeadlineAt - now)
         : 0
   const countdown =
     status === 'PRECHECK'
@@ -150,20 +235,23 @@ export function ChallengePanel() {
       ? progress
       : status === 'RUNNING'
         ? 1 -
-          Math.max(0, Math.min(countdownMs, SESSION_CHALLENGE_TIMEOUT_MS)) /
-            SESSION_CHALLENGE_TIMEOUT_MS
+          Math.max(0, Math.min(countdownMs, challengeTimeoutMs)) /
+            challengeTimeoutMs
         : 0
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-6xl flex-col gap-7 px-4 py-8 text-[#102a3a] sm:py-10">
+    <main className="app-page mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-6xl flex-col gap-7 px-4 py-8 text-[#102a3a] sm:py-10">
       {status === 'IDLE' && (
-        <section className="relative isolate overflow-hidden rounded-[2rem] bg-[#071b2c] px-6 py-10 text-white shadow-2xl shadow-[#0b293b]/15 sm:px-10 sm:py-14 lg:px-14 lg:py-16">
+        <section
+          className="liveproof-hero relative isolate overflow-hidden rounded-[2rem] bg-[#071b2c] px-6 py-10 text-white shadow-2xl shadow-[#0b293b]/15 sm:px-10 sm:py-14 lg:px-14 lg:py-16"
+        >
+          <ConstellationPanelEffect />
           <div
             aria-hidden="true"
             className="absolute -right-28 -top-32 -z-10 h-96 w-96 rounded-full bg-teal-400/10 blur-3xl"
           />
-          <div className="grid items-center gap-8 md:grid-cols-[1.15fr_0.85fr] lg:gap-10">
-            <div className="max-w-2xl">
+          <div className="liveproof-hero__content relative z-10 grid items-center gap-8 md:grid-cols-[1.15fr_0.85fr] lg:gap-10">
+            <div className="liveproof-hero__copy max-w-2xl">
               <span className="inline-flex items-center gap-2 rounded-full border border-teal-300/25 bg-teal-300/10 px-3.5 py-2 text-xs font-semibold tracking-wide text-teal-100">
                 <svg
                   aria-hidden="true"
@@ -187,25 +275,21 @@ export function ChallengePanel() {
                 </svg>
                 Video never leaves your device
               </span>
-              <p className="mt-8 text-xs font-semibold uppercase tracking-[0.22em] text-teal-300">
+              <p className="liveproof-hero__eyebrow mt-8 text-xs font-semibold uppercase tracking-[0.22em] text-teal-300">
                 Private, on-device verification
               </p>
-              <h1 className="mt-3 text-5xl font-bold tracking-tight sm:text-6xl">
+              <h1 className="liveproof-hero__title mt-3 text-5xl font-bold tracking-tight sm:text-6xl">
                 LiveProof
               </h1>
-              <p className="mt-4 text-xl font-medium text-slate-200 sm:text-2xl">
+              <p className="liveproof-hero__tagline mt-4 text-xl font-medium text-slate-200 sm:text-2xl">
                 Prove you&apos;re human. Privately.
               </p>
-              <p className="mt-5 max-w-lg text-sm leading-7 text-slate-300 sm:text-base">
+              <p className="liveproof-hero__description mt-5 max-w-lg text-sm leading-7 text-slate-300 sm:text-base">
                 Complete a few quick liveness checks. Your camera is used only
                 to verify you in this browser—frames are never uploaded.
               </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => startSession()}
-                  className="inline-flex min-h-14 items-center justify-center gap-3 rounded-2xl bg-teal-300 px-7 py-4 text-base font-bold text-[#062430] shadow-lg shadow-teal-950/20 transition hover:bg-teal-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200"
-                >
+              <div className="liveproof-hero__actions mt-8 flex flex-wrap items-center gap-3">
+                <ShinyButton className="liveproof-hero__primary-action" onClick={() => startSession()}>
                   Start verification
                   <svg
                     aria-hidden="true"
@@ -221,32 +305,59 @@ export function ChallengePanel() {
                       strokeLinejoin="round"
                     />
                   </svg>
-                </button>
-                <button
-                  type="button"
+                </ShinyButton>
+                <ShinyButton
+                  size="sm"
+                  variant="primary"
+                  className="liveproof-hero__secondary-action"
                   onClick={() => setIsHowItWorksOpen(true)}
-                  className="min-h-12 rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-slate-100 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200"
                 >
                   How it works
-                </button>
+                </ShinyButton>
               </div>
-              <p className="mt-4 text-xs text-slate-400">
+              <div className="liveproof-microphone">
+                <ShinyButton
+                  size="sm"
+                  variant="secondary"
+                  className="liveproof-microphone__button"
+                  onClick={() => void enableMicrophone()}
+                  disabled={microphoneAccess === 'requesting'}
+                >
+                  {microphoneAccess === 'requesting'
+                    ? 'Checking microphone...'
+                    : microphoneAccess === 'ready'
+                      ? 'Check microphone again'
+                      : 'Enable microphone access'}
+                </ShinyButton>
+                <p
+                  className={`liveproof-microphone__status${microphoneAccess === 'error' ? ' is-error' : microphoneAccess === 'ready' ? ' is-ready' : ''}`}
+                  role={microphoneAccess === 'error' ? 'alert' : 'status'}
+                  aria-live="polite"
+                >
+                  {microphoneMessage ??
+                    'Optional. Enable access now so spoken-digit prompts can use your microphone.'}
+                </p>
+              </div>
+              <p className="liveproof-hero__footnote mt-4 text-xs text-slate-400">
                 No account required · No video upload
               </p>
             </div>
 
             <div
               aria-hidden="true"
-              className="relative mx-auto flex aspect-square w-full max-w-sm items-center justify-center"
+              className="liveproof-visual relative mx-auto flex aspect-square w-full max-w-sm items-center justify-center"
             >
-              <div className="absolute inset-5 rounded-full border border-teal-300/10" />
-              <div className="absolute inset-12 rounded-full border border-teal-300/15" />
-              <div className="absolute inset-[4.5rem] rounded-full border border-dashed border-teal-300/30" />
-              <div className="relative flex h-48 w-48 items-center justify-center rounded-full border border-teal-200/20 bg-gradient-to-br from-teal-300/15 to-sky-400/5 shadow-[0_0_80px_rgba(45,212,191,0.12)]">
+              <div className="liveproof-visual__grid absolute inset-0" />
+              <div className="liveproof-visual__orbit liveproof-visual__orbit--outer absolute inset-5 rounded-full" />
+              <div className="liveproof-visual__orbit liveproof-visual__orbit--middle absolute inset-12 rounded-full" />
+              <div className="liveproof-visual__orbit liveproof-visual__orbit--inner absolute inset-[4.5rem] rounded-full" />
+              <div className="liveproof-visual__globe relative flex h-48 w-48 items-center justify-center rounded-full border border-teal-200/20 bg-gradient-to-br from-teal-300/15 to-sky-400/5 shadow-[0_0_80px_rgba(45,212,191,0.12)]">
+                <div className="liveproof-visual__globe-shine" />
+                <div className="liveproof-visual__globe-lines" />
                 <svg
                   viewBox="0 0 120 120"
                   fill="none"
-                  className="h-28 w-28 text-teal-200"
+                  className="liveproof-visual__face h-28 w-28 text-teal-200"
                 >
                   <path
                     d="M60 13c-16.5 0-30 13.5-30 30v5c-5.5 3.5-9 9.5-9 16.5V87c0 5 4 9 9 9h60c5 0 9-4 9-9V64.5c0-7-3.5-13-9-16.5v-5c0-16.5-13.5-30-30-30Z"
@@ -266,7 +377,7 @@ export function ChallengePanel() {
                   />
                 </svg>
               </div>
-              <div className="absolute bottom-7 right-0 flex items-center gap-2 rounded-2xl border border-white/10 bg-[#102b3e]/90 px-4 py-3 shadow-xl backdrop-blur">
+              <div className="liveproof-visual__status absolute bottom-7 right-0 flex items-center gap-2 rounded-2xl border border-white/10 bg-[#102b3e]/90 px-4 py-3 shadow-xl backdrop-blur">
                 <span className="h-2 w-2 rounded-full bg-teal-300 shadow-[0_0_12px_rgba(94,234,212,0.8)]" />
                 <span className="text-xs font-semibold text-slate-100">
                   Processed on device
@@ -274,6 +385,27 @@ export function ChallengePanel() {
               </div>
             </div>
           </div>
+        </section>
+      )}
+
+      {status === 'IDLE' && (
+        <section className="liveproof-steps" aria-label="Verification overview">
+          {[
+            ['01', 'A fresh challenge', 'Randomized prompts keep each check unique.'],
+            ['02', 'Processed locally', 'Camera signals stay inside this browser.'],
+            ['03', 'A clear result', 'See your score and signals when you finish.'],
+          ].map(([number, title, description]) => (
+            <article className="liveproof-step" key={number}>
+              <span className="liveproof-step__number">{number}</span>
+              <div>
+                <h2>{title}</h2>
+                <p>{description}</p>
+              </div>
+              <span className="liveproof-step__arrow" aria-hidden="true">
+                ↗
+              </span>
+            </article>
+          ))}
         </section>
       )}
 
@@ -465,19 +597,77 @@ export function ChallengePanel() {
                 </ul>
               )}
 
-              {speechState?.message && (
-                <p
-                  className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800"
-                  role="status"
+              {status === 'RUNNING' &&
+                activeChallenge?.type === 'READ_DIGITS' && (
+                <div
+                  className={`mt-4 rounded-xl px-3 py-2 text-sm ${
+                    speechState?.status === 'denied' ||
+                    speechState?.status === 'unavailable'
+                      ? 'bg-amber-50 text-amber-800'
+                      : 'bg-teal-50 text-teal-900'
+                  }`}
                 >
-                  {speechState.message}
-                </p>
-              )}
-              {speechState?.transcript && (
-                <p className="mt-3 text-sm text-slate-600" aria-live="polite">
-                  Heard: “{speechState.transcript}” (
-                  {speechState.matchPercentage}% match)
-                </p>
+                  <p className="mb-1 text-xs font-semibold">
+                    Speech:{' '}
+                    {speechProvider === 'on-device'
+                      ? 'on-device (Whisper)'
+                      : 'browser service (not on-device)'}
+                  </p>
+                  <p
+                    role={
+                      speechState?.status === 'denied' ||
+                      speechState?.status === 'unavailable'
+                        ? 'alert'
+                        : 'status'
+                    }
+                  >
+                    {speechState?.message ??
+                      (speechState?.status === 'matched'
+                        ? 'Digits recognized.'
+                        : `Listening… say ${speechTarget}`)}
+                  </p>
+                  {speechState?.transcript && (
+                    <p className="mt-1 text-xs" aria-live="polite">
+                      Heard: “{speechState.transcript}” (
+                      {speechState.matchPercentage}% match)
+                    </p>
+                  )}
+                  {(speechState?.status === 'denied' ||
+                    speechState?.status === 'unavailable' ||
+                    (speechState?.status === 'listening' &&
+                      Boolean(speechState.transcript))) && (
+                    <ShinyButton
+                      size="sm"
+                      variant="warning"
+                      onClick={() => retrySpeechRecognition()}
+                      className="mt-2"
+                    >
+                      Try listening again
+                    </ShinyButton>
+                  )}
+                  {speechProvider === 'on-device' &&
+                    speechState?.status !== 'matched' && (
+                      <ShinyButton
+                        size="sm"
+                        variant="warning"
+                        aria-label="Use browser speech service instead of on-device Whisper"
+                        onClick={() => retrySpeechRecognition('browser')}
+                        className="mt-2"
+                      >
+                        Use browser speech service (not on-device)
+                      </ShinyButton>
+                    )}
+                  {speechProvider === 'browser' && (
+                    <ShinyButton
+                      size="sm"
+                      variant="warning"
+                      onClick={() => retrySpeechRecognition('on-device')}
+                      className="mt-2"
+                    >
+                      Switch back to on-device Whisper
+                    </ShinyButton>
+                  )}
+                </div>
               )}
             </section>
           </div>
@@ -553,6 +743,7 @@ export function ChallengePanel() {
           challenges={challenges}
           results={results}
           scoringResult={scoringResult}
+          speechProvider={speechProvider}
           onRetry={() => startSession()}
         />
       )}
@@ -579,20 +770,22 @@ export function ChallengePanel() {
               still fool basic checks.
             </p>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              Speech recognition is browser-provided and may vary. This
-              prototype is not a substitute for high-assurance verification.
+              Spoken digits are processed only by your browser&apos;s built-in
+              speech-recognition service; LiveProof does not record or upload
+              audio. Browser support and accuracy vary, and this prototype is
+              not a substitute for high-assurance verification.
             </p>
           </div>
           <div className="flex shrink-0 flex-col gap-3 sm:flex-row md:flex-col">
             {status !== 'IDLE' && (
-              <button
+              <ShinyButton
                 ref={howItWorksButtonRef}
-                type="button"
+                size="sm"
+                variant="primary"
                 onClick={() => setIsHowItWorksOpen(true)}
-                className="min-h-11 rounded-xl border border-[#dce7eb] px-4 py-2.5 text-sm font-semibold text-[#294455] transition hover:bg-[#f3f7f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
               >
                 How it works
-              </button>
+              </ShinyButton>
             )}
             {import.meta.env.DEV && (
               <a
@@ -636,12 +829,13 @@ export function ChallengePanel() {
                   How it works
                 </h2>
               </div>
-              <button
+              <ShinyButton
                 ref={howItWorksCloseRef}
-                type="button"
+                size="icon"
+                variant="secondary"
                 onClick={() => setIsHowItWorksOpen(false)}
                 aria-label="Close How it works"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#dce7eb] text-[#294455] transition hover:bg-[#f3f7f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+                className="shrink-0"
               >
                 <svg
                   aria-hidden="true"
@@ -656,7 +850,7 @@ export function ChallengePanel() {
                     strokeLinecap="round"
                   />
                 </svg>
-              </button>
+              </ShinyButton>
             </div>
             <p
               id="how-it-works-description"

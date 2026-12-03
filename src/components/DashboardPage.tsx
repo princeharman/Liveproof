@@ -33,6 +33,7 @@ import type {
   ScoringMetric,
 } from '../core/scoring'
 import { db, type Attempt, type AttemptInput } from '../store/db'
+import { ShinyButton } from './ui/shiny-button'
 
 interface MetricScore {
   challengeCompletion: number
@@ -482,14 +483,13 @@ export function DashboardPage() {
             Overview of verification attempts stored on this device.
           </p>
         </div>
-        <button
-          type="button"
+        <ShinyButton
+          size="sm"
           onClick={() => void loadDemoData()}
           disabled={isAddingDemoData}
-          className="min-h-10 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60"
         >
           {isAddingDemoData ? 'Adding demo data...' : 'Load demo data'}
-        </button>
+        </ShinyButton>
       </header>
 
       {errorMessage && (

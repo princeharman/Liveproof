@@ -12,15 +12,23 @@ import {
 import {
   createChallengeDetector,
   generateSession,
+  getChallengeTimeoutMs,
   isPrecheckSatisfied,
   type SessionChallenge,
 } from '../core/challengeEngine'
-import { scoreSession, type SessionScore } from '../core/scoring'
+import {
+  isChallengeResultVerified,
+  scoreSession,
+  type SessionScore,
+} from '../core/scoring'
 import type {
   Detector,
   DetectorUpdate,
 } from '../core/detectors/types'
-import type { SpeechRecognitionState } from '../core/detectors/speech'
+import type {
+  SpeechProvider,
+  SpeechRecognitionState,
+} from '../core/detectors/speech'
 import type { Signals } from '../types'
 import type { AttemptInput } from './db'
 
@@ -59,7 +67,9 @@ interface SessionState {
   attemptSaveError: string | null
   failReason: string | null
   speechState: SpeechRecognitionState | null
+  speechProvider: SpeechProvider
   startSession: (difficulty?: number) => void
+  retrySpeechRecognition: (provider?: SpeechProvider) => void
   updateSignals: (signals: Signals) => void
   failSession: (reason: string) => void
 }
@@ -109,7 +119,7 @@ export const useSession = create<SessionState>((set, get) => {
         return {
           challenge,
           outcome:
-            result?.result.passed === true
+            isChallengeResultVerified(challenge, result?.result)
               ? 'passed'
               : result
                 ? 'failed'
@@ -199,10 +209,14 @@ export const useSession = create<SessionState>((set, get) => {
         (result) => result.index === state.currentChallengeIndex,
       )
     ) {
+      const failedChallenge = state.challenges[state.currentChallengeIndex]
+      const timeoutMs = failedChallenge
+        ? getChallengeTimeoutMs(failedChallenge)
+        : SESSION_CHALLENGE_TIMEOUT_MS
       const elapsedMs =
         state.challengeDeadlineAt === null
           ? 0
-          : SESSION_CHALLENGE_TIMEOUT_MS -
+          : timeoutMs -
             Math.max(0, state.challengeDeadlineAt - Date.now())
       results = [
         ...results,
@@ -210,7 +224,7 @@ export const useSession = create<SessionState>((set, get) => {
           index: state.currentChallengeIndex,
           challenge: state.challenges[state.currentChallengeIndex],
           latencyMs: Math.min(
-            SESSION_CHALLENGE_TIMEOUT_MS,
+            timeoutMs,
             Math.max(0, elapsedMs),
           ),
           result: {
@@ -277,7 +291,8 @@ export const useSession = create<SessionState>((set, get) => {
     clearChallengeTimeout()
     disposeActiveDetector()
 
-    const deadlineAt = Date.now() + SESSION_CHALLENGE_TIMEOUT_MS
+    const challengeTimeoutMs = getChallengeTimeoutMs(challenge)
+    const deadlineAt = Date.now() + challengeTimeoutMs
     set({
       status: 'RUNNING',
       currentChallengeIndex: index,
@@ -289,12 +304,16 @@ export const useSession = create<SessionState>((set, get) => {
     })
 
     try {
-      activeDetector = createChallengeDetector(challenge, (speechState) => {
-        set({ speechState })
-      })
+      activeDetector = createChallengeDetector(
+        challenge,
+        (speechState) => {
+          set({ speechState })
+        },
+        get().speechProvider,
+      )
       challengeTimeoutId = window.setTimeout(
         () => failSession('Challenge timed out. Please try again.'),
-        SESSION_CHALLENGE_TIMEOUT_MS,
+        challengeTimeoutMs,
       )
     } catch (error) {
       failSession(`Challenge could not start: ${getErrorMessage(error)}`)
@@ -398,7 +417,7 @@ export const useSession = create<SessionState>((set, get) => {
     }
     const results = [...state.results, resultRecord]
 
-    if (detectorUpdate.passed !== true) {
+    if (!isChallengeResultVerified(challenge, detectorUpdate)) {
       set({ results })
       failSession('A challenge was not completed.')
       return
@@ -410,6 +429,17 @@ export const useSession = create<SessionState>((set, get) => {
       antiSpoofFlags: antiSpoofMonitor?.getFlags() ?? [],
     })
     beginChallenge(state.currentChallengeIndex + 1, signals.t)
+  }
+
+  function retrySpeechRecognition(provider?: SpeechProvider) {
+    const state = get()
+    if (state.status !== 'RUNNING') return
+    const challenge = state.challenges[state.currentChallengeIndex]
+    if (challenge?.type !== 'READ_DIGITS') return
+    if (provider) {
+      set({ speechProvider: provider })
+    }
+    activeDetector?.retrySpeechRecognition?.(provider)
   }
 
   return {
@@ -432,6 +462,7 @@ export const useSession = create<SessionState>((set, get) => {
     attemptSaveError: null,
     failReason: null,
     speechState: null,
+    speechProvider: 'on-device',
 
     startSession(difficulty) {
       const state = get()
@@ -472,6 +503,7 @@ export const useSession = create<SessionState>((set, get) => {
           attemptSaveError: null,
           failReason: null,
           speechState: null,
+          speechProvider: 'on-device',
         })
       } catch (error) {
         const reason = `Secure challenge generation failed: ${getErrorMessage(error)}`
@@ -494,6 +526,7 @@ export const useSession = create<SessionState>((set, get) => {
           scoringResult,
           attemptSaveStatus: 'idle',
           attemptSaveError: null,
+          speechProvider: 'on-device',
         })
         persistAttempt()
         return
@@ -507,6 +540,7 @@ export const useSession = create<SessionState>((set, get) => {
       document.addEventListener('visibilitychange', visibilityListener)
     },
 
+    retrySpeechRecognition,
     updateSignals,
 
     failSession,
