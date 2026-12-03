@@ -136,17 +136,11 @@ transparent scoring. The goal is to make simple photo, replay, and no-motion
 spoofs harder while keeping verification data on the user's device by default.
 This prototype is not a production identity or authentication system.
 
-## Static hosting routes
+## GitHub Pages
 
-The app includes `vercel.json` rewrites for Vercel and `public/_redirects` for
-Netlify so direct requests to `/log` and `/dashboard` serve the SPA entry point.
-
-For GitHub Pages, copy the built entry point to its 404 fallback after building:
-
-```powershell
-Copy-Item dist\index.html dist\404.html -Force
-```
-
-For a project site hosted below a repository path, configure Vite's `base` to
-that path as well. GitHub Pages then serves the SPA shell for direct navigation,
-and LiveProof renders its own not-found page for unsupported application paths.
+The GitHub Actions workflow deploys the app to
+https://princeharman.github.io/Liveproof/ whenever changes are pushed to
+`master`. In the repository settings, set **Pages → Build and deployment →
+Source** to **GitHub Actions**. The build uses the repository subpath for the
+app, model, WASM, worklet, logo, and navigation URLs, and publishes a `404.html`
+fallback so direct requests to `/log` and `/dashboard` load the app.

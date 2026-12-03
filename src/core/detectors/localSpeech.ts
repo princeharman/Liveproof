@@ -11,6 +11,7 @@ import {
   normalizeSpokenDigits,
   type SpeechRecognitionState,
 } from './speech.ts'
+import { withBasePath } from '../routes'
 
 type LocalWorkerMessage =
   | { type: 'progress'; progress: number }
@@ -230,7 +231,9 @@ export function createLocalSpeechMatcher() {
       const source = context.createMediaStreamSource(stream)
       sourceNode = source
 
-      await context.audioWorklet.addModule('/localSpeech.worklet.js')
+      await context.audioWorklet.addModule(
+        withBasePath('/localSpeech.worklet.js'),
+      )
       if (
         !active ||
         activeGeneration !== generation ||

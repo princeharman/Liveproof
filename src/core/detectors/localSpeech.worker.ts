@@ -3,19 +3,20 @@ import {
   pipeline,
   type AutomaticSpeechRecognitionPipeline,
 } from '@huggingface/transformers'
+import { withBasePath } from '../routes'
 
 env.useBrowserCache = typeof caches !== 'undefined'
 env.cacheKey = 'transformers-cache-v2'
 env.allowLocalModels = true
 env.allowRemoteModels = false
-env.localModelPath = '/models/'
+env.localModelPath = withBasePath('/models/')
 const onnxWasm = env.backends.onnx.wasm
 if (!onnxWasm) {
   throw new Error('ONNX Runtime WASM backend is unavailable.')
 }
 onnxWasm.wasmPaths = {
-  mjs: '/wasm/ort-wasm-simd-threaded.mjs',
-  wasm: '/wasm/ort-wasm-simd-threaded.wasm',
+  mjs: withBasePath('/wasm/ort-wasm-simd-threaded.mjs'),
+  wasm: withBasePath('/wasm/ort-wasm-simd-threaded.wasm'),
 }
 
 type WorkerRequest =

@@ -1,5 +1,5 @@
 import './ui/shiny-button.css'
-import { getAppRoute } from '../core/routes'
+import { getAppRoute, withBasePath } from '../core/routes'
 
 interface AppNavigationProps {
   pathname: string
@@ -23,11 +23,11 @@ export function AppNavigation({ pathname }: AppNavigationProps) {
     >
       <div className="app-navigation__inner mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
         <a
-          href="/"
+          href={withBasePath('/')}
           className="app-navigation__brand flex shrink-0 items-center rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-200"
         >
           <img
-            src="/liveproof-logo-full-dark.svg"
+            src={withBasePath('/liveproof-logo-full-dark.svg')}
             alt="LiveProof — Verify real humans"
             className="h-9 w-auto max-w-[42vw] rounded-lg sm:h-10 sm:max-w-none"
           />
@@ -38,7 +38,7 @@ export function AppNavigation({ pathname }: AppNavigationProps) {
             return (
               <li key={path}>
                 <a
-                  href={href}
+                  href={withBasePath(href)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`shiny-cta shiny-cta--primary shiny-cta--sm shiny-nav-link app-navigation__link${isActive ? ' is-active' : ''}`}
                 >

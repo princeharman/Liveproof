@@ -1,3 +1,5 @@
+import { withBasePath } from '../core/routes'
+
 export function NotFoundPage() {
   return (
     <main className="mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-5xl flex-col items-center justify-center px-4 py-16 text-center text-[#102a3a]">
@@ -9,7 +11,7 @@ export function NotFoundPage() {
         The address may be incorrect, or the page may have moved.
       </p>
       <a
-        href="/"
+        href={withBasePath('/')}
         className="mt-6 rounded-xl bg-[#0b3545] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#125064] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
       >
         Return to verification

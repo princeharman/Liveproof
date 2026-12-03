@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CameraView } from './CameraView'
+import { withBasePath } from '../core/routes'
 import {
   READ_DIGITS_TEST_TARGET,
 } from '../core/config'
@@ -116,7 +117,7 @@ export function DetectorTestPage() {
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col items-center gap-8 px-4 py-12 text-slate-900">
       <header className="w-full text-center">
         <a
-          href="/"
+          href={withBasePath('/')}
           className="text-sm font-semibold uppercase tracking-[0.2em] text-teal-100 drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]"
         >
           LiveProof
