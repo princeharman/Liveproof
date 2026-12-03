@@ -3,7 +3,7 @@ import {
   FilesetResolver,
   type FaceLandmarkerResult,
 } from '@mediapipe/tasks-vision'
-import { withBasePath } from './routes'
+import { withBasePath } from './routes.ts'
 
 const WASM_PATH = withBasePath('/wasm')
 const MODEL_PATH = withBasePath('/models/face_landmarker.task')

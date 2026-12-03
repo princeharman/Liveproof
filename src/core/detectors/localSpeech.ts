@@ -11,7 +11,7 @@ import {
   normalizeSpokenDigits,
   type SpeechRecognitionState,
 } from './speech.ts'
-import { withBasePath } from '../routes'
+import { withBasePath } from '../routes.ts'
 
 type LocalWorkerMessage =
   | { type: 'progress'; progress: number }

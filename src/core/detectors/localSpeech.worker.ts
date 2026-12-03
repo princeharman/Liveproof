@@ -3,7 +3,7 @@ import {
   pipeline,
   type AutomaticSpeechRecognitionPipeline,
 } from '@huggingface/transformers'
-import { withBasePath } from '../routes'
+import { withBasePath } from '../routes.ts'
 
 env.useBrowserCache = typeof caches !== 'undefined'
 env.cacheKey = 'transformers-cache-v2'
