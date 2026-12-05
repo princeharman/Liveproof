@@ -1,4 +1,6 @@
-# LiveProof
+# LiveProof 
+MAIN TASK OR IDEA OF MAKING THIS -  Liveproof replace the CAPTCHA , 
+CAPTCHA is very annoying as we all know !!!!
 
 LiveProof is an on-device liveness-verification demo built with React 19,
 TypeScript, and Vite. It asks a person to complete randomized camera and speech
